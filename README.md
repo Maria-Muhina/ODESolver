@@ -307,7 +307,7 @@ Each attempted adaptive step performs three RK4 steps, or **12 evaluations of `r
 
 Automated tests cover method-specific behavior as well as the reusable RK4 step and the adaptive controller.
 
-The test suite contains **30 GoogleTest test cases** (13 Euler, 10 fixed-step RK4, 1 reusable RK4 step, and 6 adaptive RK4). All 30 passed in the latest reported run.
+The test suite contains **32 GoogleTest test cases** (14 Euler, 11 fixed-step RK4, 1 reusable RK4 step, and 6 adaptive RK4). All 32 passed in the latest reported run.
 
 The tests cover:
 
@@ -337,7 +337,9 @@ The tests cover:
 
 - absolute stability experiments for Euler and RK4 using $x'=-10x$;
 
-- comparison of absolute endpoint errors for two stable Euler step sizes.
+- comparison of absolute endpoint errors for two stable Euler step sizes;
+
+- rejection of ODE right-hand-side outputs with dimensions inconsistent with the state vector.
 
 ### Convergence experiments
 
@@ -703,16 +705,20 @@ Further profiling of dynamic Eigen allocations, trajectory storage, and higher-d
 Run these commands from the repository root. First, configure the project:
 
 ```bash
-cmake -S . -B build
+cmake -S . -B build-release \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_TESTING=OFF
 ```
+
+`BUILD_TESTING=OFF` disables Eigen's dependency tests in this configuration, while the project's own GoogleTest cases remain registered through gtest_discover_tests().
 
 Then build:
 
 ```bash
-cmake --build build
+cmake --build build-release --target ODESolverTests
 ```
 
-The CMake configuration defines four executable targets: `main`, `ODESolverTests`, `Eigen_test`, and `SolverBenchmark`. The performance executable can be built separately with `cmake --build build --target SolverBenchmark`.
+The CMake configuration defines four executable targets: `main`, `ODESolverTests`, `Eigen_test`, and `SolverBenchmark`. The performance executable can be built separately with `cmake --build build-release --target SolverBenchmark`.
 
 ---
 
@@ -721,20 +727,37 @@ The CMake configuration defines four executable targets: `main`, `ODESolverTests
 Run the project's ODE tests (excluding tests registered by the Eigen dependency):
 
 ```bash
-ctest --test-dir build -R '^(EulerSolverTest|RK4SolverTest|RK4StepTest|AdaptiveRK4SolverTest)\.' --output-on-failure
+ctest --test-dir build-release --output-on-failure
 ```
 
 The test executable can also be run directly:
 
 ```bash
-./build/ODESolverTests
+./build-release/ODESolverTests
 ```
 
 To run a specific GoogleTest test:
 
 ```bash
-./build/ODESolverTests --gtest_filter=RK4SolverTest.SolvesDoubleGrowth
+./build-release/ODESolverTests --gtest_filter=RK4SolverTest.SolvesDoubleGrowth
 ```
+
+
+### Continuous Integration
+
+The project uses GitHub Actions for automated building and testing.
+
+The CI workflow is defined in `.github/workflows/ci.yml` and is triggered by `push` and `pull_request` events.
+
+The workflow runs on an Ubuntu runner and performs the following steps:
+
+1. Configures a Release build using CMake with `BUILD_TESTING=OFF` to prevent Eigen's dependency tests from being registered.
+2. Builds the `ODESolverTests` executable.
+3. Runs the project's registered tests using CTest with `--output-on-failure`.
+
+The current test suite contains **32 GoogleTest cases**. All 32 tests have passed successfully in GitHub Actions.
+
+The workflow has been verified on `push`. The `pull_request` trigger is configured but has not been independently tested.
 
 ---
 
@@ -769,7 +792,8 @@ Current limitations include:
 - A production-level safeguard against excessive rejected attempts and comprehensive validation of error-controller intermediates are not implemented.
 
 - A standalone benchmark and an initial function-level profiling study have been implemented, but comprehensive benchmarking across systems, state dimensions, and hardware has not been completed.
-- Continuous integration and extended public API documentation are not yet implemented.
+
+- API documentation is under development.
 
 These features are intentionally outside the current implementation scope.
 
