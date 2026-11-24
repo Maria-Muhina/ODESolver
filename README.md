@@ -108,7 +108,7 @@ Project and experiments:
 |---|---|
 | `OdeTypes` | Defines `State`, `SolutionPoint`, and `Trajectory` |
 | `OdeSystem` | Defines the interface for evaluating the ODE right-hand side |
-| `OdeValidation` | Validates integration time parameters |
+| `OdeValidation` | Validates integration time parameters and checks the dimensions of ODE right-hand-side outputs |
 | `EulerSolver` | Integrates the system using Forward Euler |
 | `RK4Solver` | Integrates the system using classical RK4 with a fixed nominal step |
 | `RK4Step` | Computes one RK4 step and returns a new state |
@@ -122,6 +122,100 @@ Project and experiments:
 `main.cpp` provides manual checks and examples; `Eigen_test.cpp` is an Eigen experimentation target. `SolverBenchmark.cpp` measures complete solver calls and contains a diagnostic counting wrapper for `rhs()` evaluations. Automated regression tests cover Euler, fixed-step RK4, the shared RK4 step, and adaptive RK4. The one-step RK4 test is part of the RK4 test source, not a separate test source file.
 
 Generated build and test artifacts are not part of the project source code.
+
+---
+
+## Public API
+
+### Core data types
+
+The numerical solvers use the following types defined in `OdeTypes.h`:
+
+- `State` — an alias for `Eigen::VectorXd`, representing the state vector.
+- `SolutionPoint` — a structure containing the time `t` and the corresponding state `x`.
+- `Trajectory` — a `std::vector<SolutionPoint>` containing the computed solution.
+
+All solvers return a `Trajectory` that includes the initial point and the computed integration points.
+
+### Defining an ODE system
+
+To define a new ODE, derive a class from `ode::OdeSystem` and implement:
+
+```cpp
+void rhs(double t, const State& x, State& dxdt) const override;
+```
+
+The function evaluates the right-hand side of the ODE:
+
+\[
+x'(t) = f(t, x).
+\]
+
+The result must be written into `dxdt`, which must have the same dimension as `x`.
+
+### Solver interfaces
+
+**Forward Euler and fixed-step RK4**
+
+Both solvers provide the same interface:
+
+```cpp
+Trajectory solve(
+    const OdeSystem& system,
+    double t0,
+    const State& x0,
+    double t_end,
+    double h
+) const;
+```
+
+Parameters:
+
+- `system` — the ODE system to integrate.
+- `t0` — initial time.
+- `x0` — initial state vector.
+- `t_end` — final integration time.
+- `h` — nominal integration step size.
+
+The final step is shortened when necessary to avoid exceeding `t_end`.
+
+**Adaptive RK4**
+
+```cpp
+Trajectory solve(
+    const OdeSystem& system,
+    double t0,
+    const State& x0,
+    double t_end,
+    double h_initial,
+    double tol
+) const;
+```
+
+Additional parameters:
+
+- `h_initial` — initial proposed step size.
+- `tol` — positive absolute tolerance for the estimated local error.
+
+The adaptive solver changes the step size using RK4 step doubling. Only accepted integration points are stored in the returned trajectory.
+
+### Input validation and error handling
+
+All solvers require:
+
+- finite values of `t0` and `t_end`;
+- a finite, strictly positive step size;
+- `t_end >= t0`.
+
+The adaptive solver additionally requires a finite, strictly positive `tol`.
+
+Invalid time parameters or tolerance values result in `std::invalid_argument`.
+
+The solvers may throw `std::runtime_error` when floating-point time cannot advance or when the ODE right-hand side produces an incompatible state dimension. The adaptive solver also checks for a non-finite local error estimate.
+
+The current implementation does not provide comprehensive validation of all state values or floating-point edge cases.
+
+Only forward integration is supported.
 
 ---
 
@@ -785,7 +879,7 @@ Current limitations include:
 
 - Stiff ODE methods, event detection, and backward integration are not implemented.
 
-- State dimension consistency and state-value finiteness are not fully validated.
+- RHS output dimensions are checked during integration, but state-value finiteness and other numerical edge cases are not comprehensively validated.
 
 - Time-step advancement is checked and a runtime error is raised if a proposed step cannot advance the floating-point time. Extreme floating-point scales, very small tolerances, and overflow or underflow in step-size control are not comprehensively handled.
 
