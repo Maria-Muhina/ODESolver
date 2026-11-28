@@ -887,8 +887,6 @@ Current limitations include:
 
 - A standalone benchmark and an initial function-level profiling study have been implemented, but comprehensive benchmarking across systems, state dimensions, and hardware has not been completed.
 
-- API documentation is under development.
-
 These features are intentionally outside the current implementation scope.
 
 ---
